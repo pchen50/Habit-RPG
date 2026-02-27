@@ -273,5 +273,7 @@ fun HomeScreenPreview() {
     val fakeModel = HabitRpgViewModel()
     HabitRPGTheme {
         HomeScreen(model = fakeModel)
+
     }
 }
+

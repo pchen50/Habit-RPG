@@ -5,7 +5,8 @@ enum class Frequency { EVERYDAY, WEEKENDS, WEEKLY, CUSTOM }
 data class Habit(
     val id: String,
     val title: String,
-    val frequency: Frequency
+    val frequency: Frequency,
+    val customDays: Set<Int> = emptySet() //1=Mon ... 7=Sun
 )
 
 data class Completion(

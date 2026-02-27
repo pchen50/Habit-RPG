@@ -7,6 +7,7 @@ import dev.csse.pchen50.habitrpg.Completion
 import dev.csse.pchen50.habitrpg.Frequency
 import dev.csse.pchen50.habitrpg.Habit
 import java.util.UUID
+import java.time.LocalDate
 
 
 class HabitRpgViewModel : ViewModel() {
@@ -25,9 +26,20 @@ class HabitRpgViewModel : ViewModel() {
     init {
         habits.addAll(
             listOf(
-                Habit(id = UUID.randomUUID().toString(), title = "Jogging", frequency = Frequency.EVERYDAY),
-                Habit(id = UUID.randomUUID().toString(), title = "8 Hour Sleep", frequency = Frequency.EVERYDAY),
-                Habit(id = UUID.randomUUID().toString(), title = "Workout", frequency = Frequency.WEEKLY),
+                Habit(
+                    id = UUID.randomUUID().toString(),
+                    title = "Jogging",
+                    frequency = Frequency.CUSTOM,
+                    customDays = setOf(1, 3, 5) // Mon, Wed, Fri
+                ),
+                Habit(id = UUID.randomUUID().toString(),
+                    title = "8 Hour Sleep",
+                    frequency = Frequency.EVERYDAY
+                ),
+                Habit(id = UUID.randomUUID().toString(),
+                    title = "Workout",
+                    frequency = Frequency.WEEKLY
+                ),
             )
         )
         level.value = 1
@@ -35,19 +47,30 @@ class HabitRpgViewModel : ViewModel() {
     }
 
     // adds, edits, and deletes task from home page
-    fun addHabit(title: String, frequency: Frequency) {
-        habits.add(0, Habit(UUID.randomUUID().toString(), title, frequency))
+    fun addHabit(title: String, frequency: Frequency, customDays: Set<Int> = emptySet()) {
+        val normalizedDays = normalizeCustomDays(frequency, customDays)
+        habits.add(
+            0,
+            Habit(
+                id = UUID.randomUUID().toString(),
+                title = title.trim(),
+                frequency = frequency,
+                customDays = normalizedDays
+            ))
     }
 
     fun deleteHabit(habit: Habit) {
         habits.remove(habit)
     }
 
-    fun editHabit(habitId: String, newTitle: String, newFrequency: Frequency) {
+    fun editHabit(habitId: String, newTitle: String, newFrequency: Frequency, newCustomDays: Set<Int> = emptySet()) {
         val index = habits.indexOfFirst { it.id == habitId }
         if (index == -1) return
+
         val old = habits[index]
-        habits[index] = old.copy(title = newTitle, frequency = newFrequency)
+        val normalizedDays = normalizeCustomDays(newFrequency, newCustomDays)
+
+        habits[index] = old.copy(title = newTitle.trim(), frequency = newFrequency, customDays = normalizedDays)
     }
 
     // Add completion record for history page
@@ -66,6 +89,21 @@ class HabitRpgViewModel : ViewModel() {
         // Award XP + update level
         xp.value += xpPerCompletion
         level.value = computeLevelFromXp(xp.value)
+    }
+
+    // Helper function for homescreen filtering
+    fun isHabitDueToday(habit: Habit, todayIsoDay: Int = LocalDate.now().dayOfWeek.value): Boolean {
+        return when (habit.frequency) {
+            Frequency.EVERYDAY -> true
+            Frequency.WEEKENDS -> (todayIsoDay == 6 || todayIsoDay == 7) // Sat/Sun
+            Frequency.WEEKLY -> (todayIsoDay == 1) // pick Monday as "weekly day" for now
+            Frequency.CUSTOM -> habit.customDays.contains(todayIsoDay)
+        }
+    }
+
+    private fun normalizeCustomDays(freq: Frequency, days: Set<Int>): Set<Int> {
+        if (freq != Frequency.CUSTOM) return emptySet()
+        return days.filter { it in 1..7 }.toSet()
     }
 
     // Each level increments by 300 xp

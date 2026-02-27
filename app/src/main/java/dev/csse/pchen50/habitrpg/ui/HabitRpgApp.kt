@@ -7,5 +7,5 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 fun HabitRpgApp(
     model: HabitRpgViewModel = viewModel()
 ) {
-    HomeScreen(model = model)
+    HabitsListScreen(model = model)
 }
