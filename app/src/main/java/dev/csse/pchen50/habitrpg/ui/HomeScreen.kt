@@ -1,24 +1,52 @@
 package dev.csse.pchen50.habitrpg.ui
 
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.*
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import dev.csse.pchen50.habitrpg.Frequency
-import dev.csse.pchen50.habitrpg.Habit
-import androidx.compose.ui.tooling.preview.Preview
-import dev.csse.pchen50.habitrpg.ui.theme.HabitRPGTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.csse.pchen50.habitrpg.Habit
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.graphics.Color
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -29,10 +57,19 @@ fun HomeScreen(
     var showCongrats by remember { mutableStateOf(false) }
     var lastCompletedTitle by remember { mutableStateOf("") }
 
+    var editingHabit by remember { mutableStateOf<Habit?>(null) }
+    var showEditDialog by remember { mutableStateOf(false) }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(title = { Text("Habit RPG") })
+            TopAppBar(
+                title = { Text("Habit RPG") },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer
+                )
+            )
         }
     ) { innerPadding ->
 
@@ -51,41 +88,65 @@ fun HomeScreen(
             }
 
             item {
-                XPProgressBar(xp = model.xp.value)
+                XPProgressBar(
+                    xpIntoLevel = model.getXpIntoCurrentLevel(),
+                    xpNeededForNextLevel = model.getXpNeededForNextLevel())
             }
 
             item {
-                Text(
-                    text = "Daily Habits"
-                )
+                Text(text = "Daily Habits",
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.titleMedium)
+
             }
 
-            items(model.habits) { habit ->
-                HabitRow(
-                    habit = habit,
-                    onComplete = {
-                        model.completeHabit(habit)
-                        lastCompletedTitle = habit.title
-                        showCongrats = true
-                    },
-                    onDelete = { model.deleteHabit(habit) },
-                    onEdit = {
-                        // will add edit dialog later
-                    }
-                )
+            val dueTodayHabits = model.habits.filter { model.isHabitDueToday(it) }
+            val incompleteTodayHabits = dueTodayHabits.filter { !model.isHabitCompletedToday(it.id) }
+            val completedTodayHabits = model.getTodayCompletedHabits()
+
+            if (incompleteTodayHabits.isEmpty() && completedTodayHabits.isEmpty()) {
+                item {
+                    Text(text = "No habits due today")
+                }
+            } else {
+                items(incompleteTodayHabits) { habit ->
+                    HabitRow(
+                        habit = habit,
+                        onComplete = {
+                            model.completeHabit(habit)
+                            lastCompletedTitle = habit.title
+                            showCongrats = true
+                        },
+                        onDelete = { model.deleteHabit(habit) },
+                        onEdit = {
+                            editingHabit = habit
+                            showEditDialog = true
+                        }
+                    )
+                }
+
+                items(completedTodayHabits) { completion ->
+                    CompletedHabitRow(
+                        title = completion.habitTitle
+                    )
+                }
             }
 
             item {
-                Text(
-                    text = "Quests"
-                )
+                Text(text = "Quests",
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.titleMedium)
             }
 
             item {
                 QuestCard(
                     xpReward = 300,
                     title = "Daily Quest",
-                    progressText = "Total completions: ${model.history.size}"
+                    progressText = if (model.hasClaimedDailyQuestToday()) {
+                        "Completed for today"
+                    } else {
+                        "Complete 1 habit today"
+                    }
                 )
             }
 
@@ -93,14 +154,18 @@ fun HomeScreen(
                 QuestCard(
                     xpReward = 700,
                     title = "Weekly Quest",
-                    progressText = "Total completions: ${model.history.size}"
+                    progressText = if (model.hasClaimedWeeklyQuestThisWeek()) {
+                        "Completed for this week"
+                    } else {
+                        "${model.getWeeklyCompletionCount()} / 7 habits completed this week"
+                    }
                 )
             }
 
             item {
-                Text(
-                    text = "Stats"
-                )
+                Text(text = "Stats",
+                    color = MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.titleMedium)
             }
 
             item {
@@ -114,7 +179,7 @@ fun HomeScreen(
         if (showCongrats) {
             AlertDialog(
                 onDismissRequest = { showCongrats = false },
-                title = { Text("Quest Complete!") },
+                title = { Text("Habit Complete!") },
                 text = { Text("Nice work completing: $lastCompletedTitle\n+100 XP") },
                 confirmButton = {
                     TextButton(onClick = { showCongrats = false }) {
@@ -123,12 +188,33 @@ fun HomeScreen(
                 }
             )
         }
+
+        if (showEditDialog && editingHabit != null) {
+            CreateOrEditHabitDialog(
+                mode = HabitDialogMode.EDIT,
+                initialHabit = editingHabit,
+                onDismiss = {
+                    showEditDialog = false
+                    editingHabit = null
+                },
+                onCreateHabit = { _, _, _ -> },
+                onSaveEdit = { habitId, title, freq, days ->
+                    model.editHabit(habitId, title, freq, days)
+                    showEditDialog = false
+                    editingHabit = null
+                }
+            )
+        }
     }
 }
 
 @Composable
 private fun PlayerCard(level: Int, xp: Int) {
-    Card {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer
+        )
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -137,26 +223,46 @@ private fun PlayerCard(level: Int, xp: Int) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column {
-                Text("User 1")
-                Text("Level $level")
+                Text(
+                    "You",
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+                Text(
+                    "Level $level",
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
             }
-            Text("Total XP: $xp")
+            Text(
+                "Total XP: $xp",
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
         }
     }
 }
 
 @Composable
-private fun XPProgressBar(xp: Int) {
-    // show progress toward next 300 XP chunk
-    val progress = (xp % 300) / 300f
+private fun XPProgressBar(
+    xpIntoLevel: Int,
+    xpNeededForNextLevel: Int
+) {
+    val targetProgress = xpIntoLevel.toFloat() / xpNeededForNextLevel.toFloat()
+    val animatedProgress by animateFloatAsState(
+        targetValue = targetProgress,
+        animationSpec = tween(durationMillis = 700),
+        label = "xp_progress"
+    )
+
     Column {
         LinearProgressIndicator(
-            progress = { progress },
-            modifier = Modifier.fillMaxWidth()
+            progress = { animatedProgress },
+            modifier = Modifier.fillMaxWidth(),
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.surfaceVariant
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = "XP Progress: ${xp % 300} / 300"
+            text = "XP Progress: $xpIntoLevel / $xpNeededForNextLevel",
+            color = MaterialTheme.colorScheme.onBackground
         )
     }
 }
@@ -170,7 +276,11 @@ private fun HabitRow(
 ) {
     var menuOpen by remember { mutableStateOf(false) }
 
-    Card {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer
+        )
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -178,14 +288,23 @@ private fun HabitRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(habit.title)
-                Text(text = frequencyLabel(habit.frequency)
+                Text(
+                    text = habit.title,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = frequencyLabel(habit.frequency, habit.customDays),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
             Box {
                 IconButton(onClick = { menuOpen = true }) {
-                    Icon(Icons.Default.MoreVert, contentDescription = "Menu")
+                    Icon(
+                        Icons.Default.MoreVert,
+                        contentDescription = "Menu",
+                        tint = MaterialTheme.colorScheme.onSurface
+                    )
                 }
                 DropdownMenu(
                     expanded = menuOpen,
@@ -218,35 +337,52 @@ private fun HabitRow(
     }
 }
 
-private fun frequencyLabel(freq: Frequency): String = when (freq) {
-    Frequency.EVERYDAY -> "Everyday"
-    Frequency.WEEKENDS -> "Weekends"
-    Frequency.WEEKLY -> "Weekly"
-    Frequency.CUSTOM -> "Custom"
-}
-
 @Composable
-private fun QuestCard(xpReward: Int, title: String, progressText: String) {
-    Card {
+private fun QuestCard(
+    xpReward: Int,
+    title: String,
+    progressText: String
+) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer
+        )
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("+ $xpReward XP")
+            Text(
+                "+ $xpReward XP",
+                color = MaterialTheme.colorScheme.onSecondaryContainer
+            )
             Spacer(Modifier.width(16.dp))
             Column {
-                Text(title)
-                Text(progressText)
+                Text(
+                    title,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+                Text(
+                    progressText,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
             }
         }
     }
 }
 
 @Composable
-private fun StatsRow(totalHabits: Int, totalCompletions: Int) {
-    Card {
+private fun StatsRow(
+    totalHabits: Int,
+    totalCompletions: Int
+) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer
+        )
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -260,20 +396,55 @@ private fun StatsRow(totalHabits: Int, totalCompletions: Int) {
 }
 
 @Composable
-private fun StatBox(label: String, value: String) {
+private fun StatBox(
+    label: String,
+    value: String
+) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(label)
-        Text(value)
+        Text(
+            text = label,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            color = MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 
-@Preview
 @Composable
-fun HomeScreenPreview() {
-    val fakeModel = HabitRpgViewModel()
-    HabitRPGTheme {
-        HomeScreen(model = fakeModel)
+private fun CompletedHabitRow(title: String) {
+    val completedCardColor = Color(0xFFD9F5DF)
+    val completedTextColor = Color(0xFF1B5E20)
 
+    AnimatedVisibility(
+        visible = true,
+        enter = fadeIn() + expandVertically(),
+        exit = fadeOut() + shrinkVertically()
+    ) {
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = completedCardColor
+            )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = title,
+                        color = completedTextColor
+                    )
+                    Text(
+                        text = "Completed",
+                        color = completedTextColor
+                    )
+                }
+            }
+        }
     }
 }
-
